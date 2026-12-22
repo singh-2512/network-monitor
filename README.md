@@ -1,22 +1,23 @@
 # Network Security Monitor
 
-A Python-based network monitoring tool built with Scapy that detects suspicious traffic patterns and ARP spoofing attacks in real time.
+Two small Scapy scripts for a Linux lab network: one raises an alert when a single source sends a
+burst of packets, the other detects ARP spoofing (a common man-in-the-middle technique).
 
-## Features
+## Scripts
 
-- Live packet capture and IP extraction
-- Protocol identification (TCP / UDP / ICMP)
-- Port scan and DDoS detection via threshold-based alerting
-- ARP spoofing and MITM attack detection
-- Simulated attack testing script included
+| Script | What it does |
+|---|---|
+| `packet_sniffer.py` | Captures IP packets on `eth0`, labels each as TCP, UDP or ICMP, and counts packets per source IP in a 5-second window. More than 10 packets from one source in that window prints a flood alert. |
+| `arp_monitor.py` | Watches ARP replies, learns which MAC address each IP belongs to, and alerts when a known IP suddenly answers from a different MAC. |
+
+Both scripts listen on `eth0`. To use another interface, change the `iface` argument at the bottom
+of the script.
 
 ## Requirements
 
-- Linux (Kali recommended)
-- Python 3
-- Scapy
-
-## Installation
+- Linux (tested on Kali)
+- Python 3 and Scapy
+- Root privileges for packet capture
 
 ```bash
 sudo pip3 install scapy --break-system-packages
@@ -24,38 +25,32 @@ sudo pip3 install scapy --break-system-packages
 
 ## Usage
 
-### Traffic Monitor (Port Scan / DDoS Detection)
 ```bash
-sudo python3 sniffer.py
+sudo python3 packet_sniffer.py     # per-source packet-rate alerts
+sudo python3 arp_monitor.py        # ARP spoofing detection
 ```
 
-### ARP Spoof Monitor
-```bash
-sudo python3 arp_monitor.py
+## Example output
+
+```
+[OK]    ICMP | 172.24.210.53 --> 142.250.182.14 | count: 3
+[ALERT] ICMP flood from 172.24.210.53 --> 142.250.182.14 | 11 packets in 2.3s
 ```
 
-### Simulate an ARP Spoof Attack (for testing)
-```bash
-sudo python3 arp_test.py
 ```
-
-## How It Works
-
-### Traffic Analysis
-Captures all IP packets on the network interface. Tracks how many packets each source IP sends within a time window. If any IP exceeds the threshold it gets flagged as suspicious.
-
-### ARP Spoofing Detection
-Builds a table of trusted IP → MAC mappings. If any IP suddenly appears with a different MAC address it means someone is sending fake ARP replies — a classic MITM attack technique.
-
-## Demo
-
-Normal traffic:[OK]    ICMP | 172.24.210.53 --> 142.250.182.14 | count: 3
-
-Flood detected:[ALERT] ICMP flood from 172.24.210.53 --> 142.250.182.14 | 11 packets in 2.3s
-
-ARP spoof detected:[LEARNED]  192.168.1.1 is at aa:bb:cc:dd:ee:ff
+[LEARNED]  192.168.1.1 is at aa:bb:cc:dd:ee:ff
 [ALERT] ARP Spoofing detected!
-IP       : 192.168.1.1
-Known MAC: aa:bb:cc:dd:ee:ff
-New MAC  : 11:22:33:44:55:66
-Possible MITM attack!
+        IP       : 192.168.1.1
+        Known MAC: aa:bb:cc:dd:ee:ff
+        New MAC  : 11:22:33:44:55:66
+        Possible MITM attack!
+```
+
+## Limits
+
+- The flood check is a fixed per-source threshold. It does not track destination ports, so it does
+  not detect port scans, and it cannot tell a distributed attack from normal busy traffic.
+- The ARP check trusts the first MAC it sees for each IP. If the attacker answers first, the
+  attacker's MAC becomes the trusted one.
+
+Only run these on networks you own or are authorised to monitor.
